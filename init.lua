@@ -98,9 +98,10 @@ vim.g.have_nerd_font = false
 -- Make line numbers default
 -- You can also add relative line numbers, to help with jumping.
 --  Experiment for yourself to see if you like it!
-vim.opt.number = true
-vim.opt.relativenumber = true
-vim.o.statuscolumn = '%s %l %r'
+-- vim.opt.number = true
+-- vim.opt.relativenumber = true
+-- vim.o.statuscolumn = '%s %l %r'
+vim.opt.statuscolumn = "%!v:lua.require'my_statuscolumn'.render()"
 
 vim.o.tabstop = 4
 vim.o.softtabstop = 4
@@ -183,10 +184,6 @@ vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Open diagn
 vim.keymap.set('t', '<Esc><Esc>', '<C-\\><C-n>', { desc = 'Exit terminal mode' })
 
 -- TIP: Disable arrow keys in normal mode
-vim.keymap.set('n', '<left>', '<cmd>echo "Use h to move!!"<CR>')
-vim.keymap.set('n', '<right>', '<cmd>echo "Use l to move!!"<CR>')
-vim.keymap.set('n', '<up>', '<cmd>echo "Use k to move!!"<CR>')
-vim.keymap.set('n', '<down>', '<cmd>echo "Use j to move!!"<CR>')
 
 -- Keybinds to make split navigation easier.
 --  Use CTRL+<hjkl> to switch between windows
@@ -197,6 +194,33 @@ vim.keymap.set('n', '<C-l>', '<C-w><C-l>', { desc = 'Move focus to the right win
 vim.keymap.set('n', '<C-j>', '<C-w><C-j>', { desc = 'Move focus to the lower window' })
 vim.keymap.set('n', '<C-k>', '<C-w><C-k>', { desc = 'Move focus to the upper window' })
 vim.keymap.set('n', '<C-w>t', ':tabe<enter>:Ex<enter>', { desc = 'Open new tab' })
+vim.keymap.set('n', '<leader>e', ':Ex<enter>', { desc = 'Explore files' })
+
+-- paths to check for project.godot file
+local paths_to_check = { '/', '/../' }
+local is_godot_project = false
+local godot_project_path = ''
+local cwd = vim.fn.getcwd()
+
+-- iterate over paths and check
+for key, value in pairs(paths_to_check) do
+  if vim.uv.fs_stat(cwd .. value .. 'project.godot') then
+    is_godot_project = true
+    godot_project_path = cwd .. value
+    break
+  end
+end
+
+-- check if server is already running in godot project path
+local is_server_running = vim.uv.fs_stat(godot_project_path .. '/server.pipe')
+-- start server, if not already running
+if is_godot_project and not is_server_running then
+  vim.fn.serverstart(godot_project_path .. '/server.pipe')
+end
+
+-- WARN: Godot support?
+vim.lsp.config('gdscript', {})
+vim.lsp.enable 'gdscript'
 
 -- [[ Basic Autocommands ]]
 --  See `:help lua-guide-autocommands`
@@ -711,6 +735,14 @@ require('lazy').setup({
             server.capabilities = vim.tbl_deep_extend('force', {}, capabilities, server.capabilities or {})
             require('lspconfig')[server_name].setup(server)
           end,
+          ['clangd'] = function()
+            require('lspconfig').clangd.setup {
+              cmd = {
+                'clangd',
+                '--query-driver=/usr/bin/arm-none-eabi-gcc',
+              },
+            }
+          end,
         },
       }
     end,
@@ -1006,6 +1038,13 @@ require('lazy').setup({
     },
   },
 })
+
+require('nvim-treesitter.configs').setup {
+  indent = {
+    enable = true,
+    disable = { 'c', 'cpp' },
+  },
+}
 
 -- The line beneath this is called `modeline`. See `:help modeline`
 -- vim: ts=2 sts=2 sw=2 et
