@@ -385,10 +385,10 @@ require('lazy').setup({
   --
   -- Use the `dependencies` key to specify the dependencies of a particular plugin
 
-  { -- Fuzzy Finder (files, lsp, etc)
+  {
     'nvim-telescope/telescope.nvim',
+    tag = 'v0.2.1',
     event = 'VimEnter',
-    branch = '0.1.x',
     dependencies = {
       'nvim-lua/plenary.nvim',
       { -- If encountering errors, see telescope-fzf-native README for installation instructions
@@ -562,6 +562,9 @@ require('lazy').setup({
             mode = mode or 'n'
             vim.keymap.set(mode, keys, func, { buffer = event.buf, desc = 'LSP: ' .. desc })
           end
+
+          -- Show documentation for the symbol under the cursor.
+          map('K', vim.lsp.buf.hover, 'Hover Documentation')
 
           -- Jump to the definition of the word under your cursor.
           --  This is where a variable was first declared, or where a function is defined, etc.
@@ -906,21 +909,17 @@ require('lazy').setup({
     end,
   },
 
-  { -- You can easily change to a different colorscheme.
-    -- Change the name of the colorscheme plugin below, and then
-    -- change the command in the config to whatever the name of that colorscheme is.
-    --
-    -- If you want to see what colorschemes are already installed, you can use `:Telescope colorscheme`.
-    -- 'folke/tokyonight.nvim',
+  {
     'rose-pine/neovim',
-    priority = 1000, -- Make sure to load this before all the other start plugins.
-    init = function()
-      -- Load the colorscheme here.
-      -- Like many other themes, this one has different styles, and you could load
-      -- any other, such as 'tokyonight-storm', 'tokyonight-moon', or 'tokyonight-day'.
-      vim.cmd.colorscheme 'rose-pine-moon'
+    name = 'rose-pine',
+    priority = 1000,
+    config = function()
+      require('rose-pine').setup {
+        variant = 'moon',
+        dark_variant = 'moon',
+      }
 
-      -- You can configure highlights by doing something like:
+      vim.cmd.colorscheme 'rose-pine-moon'
       vim.cmd.hi 'Comment gui=none'
     end,
   },
@@ -967,28 +966,9 @@ require('lazy').setup({
   },
   { -- Highlight, edit, and navigate code
     'nvim-treesitter/nvim-treesitter',
+    branch = 'main', -- The main branch supports Neovim 0.12+
+    lazy = false, -- nvim-treesitter does not support lazy-loading
     build = ':TSUpdate',
-    main = 'nvim-treesitter.configs', -- Sets main module to use for opts
-    -- [[ Configure Treesitter ]] See `:help nvim-treesitter`
-    opts = {
-      ensure_installed = { 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc' },
-      -- Autoinstall languages that are not installed
-      auto_install = true,
-      highlight = {
-        enable = true,
-        -- Some languages depend on vim's regex highlighting system (such as Ruby) for indent rules.
-        --  If you are experiencing weird indenting issues, add the language to
-        --  the list of additional_vim_regex_highlighting and disabled languages for indent.
-        additional_vim_regex_highlighting = { 'ruby' },
-      },
-      indent = { enable = true, disable = { 'ruby' } },
-    },
-    -- There are additional nvim-treesitter modules that you can use to interact
-    -- with nvim-treesitter. You should go explore a few and see what interests you:
-    --
-    --    - Incremental selection: Included, see `:help nvim-treesitter-incremental-selection-mod`
-    --    - Show your current context: https://github.com/nvim-treesitter/nvim-treesitter-context
-    --    - Treesitter + textobjects: https://github.com/nvim-treesitter/nvim-treesitter-textobjects
   },
 
   -- The following comments only work if you have downloaded the kickstart repo, not just copy pasted the
@@ -1039,12 +1019,52 @@ require('lazy').setup({
   },
 })
 
-require('nvim-treesitter.configs').setup {
-  indent = {
-    enable = true,
-    disable = { 'c', 'cpp' },
-  },
+-- [[ Configure Tree-sitter (nvim-treesitter main branch) ]]
+-- Neovim 0.12's built-in Tree-sitter API starts highlighting for each buffer.
+-- Keep Tree-sitter indentation disabled for C, C++, and Ruby, as in the
+-- previous configuration.
+local treesitter_indent_disabled = {
+  c = true,
+  cpp = true,
+  ruby = true,
 }
 
+vim.api.nvim_create_autocmd('FileType', {
+  group = vim.api.nvim_create_augroup('kickstart-treesitter', { clear = true }),
+  callback = function(event)
+    -- Starting Tree-sitter highlighting is safe even when a parser is not
+    -- installed; pcall prevents an unavailable parser from interrupting startup.
+    pcall(vim.treesitter.start, event.buf)
+
+    if not treesitter_indent_disabled[vim.bo[event.buf].filetype] then
+      vim.bo[event.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+    end
+  end,
+})
+
+vim.api.nvim_create_autocmd('ColorScheme', {
+  pattern = 'rose-pine',
+  callback = function()
+    vim.api.nvim_set_hl(0, '@lsp.type.parameter.cpp', {
+      link = '@parameter',
+    })
+
+    vim.api.nvim_set_hl(0, '@lsp.mod.functionScope.cpp', {
+      link = '@parameter',
+    })
+
+    vim.api.nvim_set_hl(0, '@lsp.mod.readonly.cpp', {
+      link = '@parameter',
+    })
+
+    vim.api.nvim_set_hl(0, '@lsp.typemod.parameter.functionScope.cpp', {
+      link = '@parameter',
+    })
+
+    vim.api.nvim_set_hl(0, '@lsp.typemod.parameter.readonly.cpp', {
+      link = '@parameter',
+    })
+  end,
+})
 -- The line beneath this is called `modeline`. See `:help modeline`
 -- vim: ts=2 sts=2 sw=2 et
